@@ -14,7 +14,9 @@ from app.repositories.address_repository import AddressRepository
 from app.schemas.address import (
     AddressCreate,
     AddressResponse,
-    AddressUpdate
+    AddressUpdate,
+    NearbyAddressResponse,
+    NearbyQuery
 )
 from app.services.address_service import AddressService
 
@@ -72,6 +74,34 @@ async def list_addresses(
     logger.info("GET /addresses | skip=%d limit=%d", skip, limit)
     addresses = await service.list_addresses(skip=skip, limit=limit)
     return [AddressResponse.model_validate(a) for a in addresses]
+
+
+# ── Nearby ────────────────────────────────────────────────────────────────────
+
+
+@router.get(
+    "/nearby",
+    response_model=list[NearbyAddressResponse],
+    summary="Find addresses within a given distance",
+)
+async def find_nearby(
+    latitude: float = Query(..., ge=-90.0, le=90.0, description="Origin latitude"),
+    longitude: float = Query(..., ge=-180.0, le=180.0, description="Origin longitude"),
+    distance_km: float = Query(..., gt=0, le=20_000, description="Search radius in km"),
+    service: AddressService = Depends(get_service),
+) -> list[NearbyAddressResponse]:
+    """
+    Return all addresses within **distance_km** kilometres of the supplied
+    coordinates, ordered by ascending distance.
+
+    The distance is calculated using the geodesic (WGS-84 ellipsoid) method.
+    """
+    logger.info(
+        "GET /addresses/nearby | lat=%s lng=%s radius_km=%s",
+        latitude, longitude, distance_km,
+    )
+    query = NearbyQuery(latitude=latitude, longitude=longitude, distance_km=distance_km)
+    return await service.find_nearby(query)
 
 
 # ── Get by id ─────────────────────────────────────────────────────────────────

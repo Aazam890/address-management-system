@@ -140,3 +140,23 @@ class AddressResponse(BaseModel):
             return v.isoformat()
         return str(v)
 
+
+# ── Nearby query schema ───────────────────────────────────────────────────────
+
+class NearbyAddressResponse(AddressResponse):
+    """Address response extended with the distance from the query point."""
+
+    distance_km: float = Field(description="Geodesic distance in kilometres")
+
+
+class NearbyQuery(BaseModel):
+    """Query parameters for the GET /addresses/nearby endpoint."""
+
+    latitude: Latitude
+    longitude: Longitude
+    distance_km: float = Field(
+        gt=0,
+        le=20_000,  # half the Earth's circumference
+        description="Search radius in kilometres",
+        examples=[10.0],
+    )
