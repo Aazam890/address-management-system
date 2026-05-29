@@ -16,6 +16,7 @@ from typing import AsyncGenerator
 
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
 
 from app.config import get_settings
 from app.database import init_db
@@ -74,6 +75,29 @@ def create_app() -> FastAPI:
     app.include_router(addresses_router, prefix="/api/v1")
 
     # ── Global exception handlers ─────────────────────────────────────────────
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_exception_handler(
+        request: Request,
+        exc: RequestValidationError
+    ):
+        errors = []
+
+        for error in exc.errors():
+            errors.append({
+                "field": error["loc"][-1],
+                "message": error["msg"]
+            })
+
+        return JSONResponse(
+            status_code=422,
+            content={
+                "status": "error",
+                "message": "Validation failed",
+                "errors": errors
+            }
+        )
+    
 
     @app.exception_handler(ValueError)
     async def value_error_handler(request: Request, exc: ValueError) -> JSONResponse:

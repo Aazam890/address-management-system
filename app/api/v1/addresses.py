@@ -120,7 +120,7 @@ async def get_address(
     logger.info("GET /addresses/%d", address_id)
     try:
         address = await service.get_address(address_id)
-    except ValueError as exc:
+    except Exception as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
     return AddressResponse.model_validate(address)
 
@@ -147,7 +147,7 @@ async def update_address(
     try:
         address = await service.update_address(address_id, payload)
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
     return AddressResponse.model_validate(address)
 
 

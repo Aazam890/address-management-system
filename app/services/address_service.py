@@ -7,12 +7,27 @@ Business logic layer - orchestrates the repository and geospatial calculations.
 import logging
 from typing import Sequence
 from geopy.distance import geodesic
+from geopy.geocoders import Nominatim
+from fastapi.exceptions import HTTPException
 
 from app.models.address import Address
 from app.repositories.address_repository import AddressRepository
 from app.schemas.address import AddressCreate, AddressUpdate, NearbyAddressResponse, NearbyQuery
 
 logger = logging.getLogger(__name__)
+
+
+geolocator = Nominatim(user_agent="address-book-app/1.0")
+
+def _geocode(address_data: AddressCreate) -> tuple[float, float] | None:
+    query = f"{address_data.street}, {address_data.city}, {address_data.country}"
+    try:
+        location = geolocator.geocode(query, timeout=5)
+        if location:
+            return location.latitude, location.longitude
+    except Exception as e:
+        logger.warning(f"Geocoding failed for {query}: {e}")
+    return None
 
 
 class AddressService:
@@ -32,6 +47,13 @@ class AddressService:
             payload.latitude,
             payload.longitude,
         )
+
+        if not payload.latitude or not payload.longitude:
+            coords = _geocode(payload)
+            if not coords:
+                raise ValueError("Could not geocode address - please provide latitude and longitude")
+            payload.latitude, payload.longitude = coords        
+
         address = await self._repo.create(payload)
         logger.info("Address created successfully | id=%d", address.id)
         return address
@@ -43,12 +65,15 @@ class AddressService:
         Return an address by id.
 
         Raises:
-            ValueError: if no address with the given id exists.
+            HTTPException: if no address with the given id exists.
         """
         address = await self._repo.get_by_id(address_id)
         if address is None:
             logger.warning("Address not found | id=%d", address_id)
-            raise ValueError(f"Address with id={address_id} not found")
+            raise HTTPException(
+            status_code=404,
+            detail=f"Address with id {address_id} not found"
+        )
         return address
 
     async def list_addresses(self, skip: int = 0, limit: int = 100) -> Sequence[Address]:
@@ -66,6 +91,13 @@ class AddressService:
             ValueError: if the address does not exist.
         """
         logger.info("Updating address | id=%d", address_id)
+
+        if not payload.latitude or not payload.longitude:
+            coords = _geocode(payload)
+            if not coords:
+                raise ValueError("Could not geocode address - please provide latitude and longitude")
+            payload.latitude, payload.longitude = coords  
+
         address = await self.get_address(address_id)
         updated = await self._repo.update(address, payload)
         logger.info("Address updated | id=%d", address_id)
